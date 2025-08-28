@@ -1,0 +1,69 @@
+import com.google.gson.*;
+import java.io.*;
+import java.math.BigInteger;
+import java.util.*;
+import org.apache.commons.math3.linear.*;
+
+public class PolynomialSecret {
+    // Convert a value string in a given base to decimal
+    public static double decodeValue(String value, int base) {
+        // Use BigInteger to handle big numbers
+        return new BigInteger(value, base).doubleValue();
+    }
+    
+    public static void main(String[] args) throws Exception {
+        // Read JSON from file (replace "input.json" with your filename)
+        BufferedReader br = new BufferedReader(new FileReader("input.json"));
+        JsonObject jsonInput = JsonParser.parseReader(br).getAsJsonObject();
+        
+        JsonObject keys = jsonInput.getAsJsonObject("keys");
+        int n = keys.get("n").getAsInt();
+        int k = keys.get("k").getAsInt();
+        
+        List<Integer> xs = new ArrayList<>();
+        List<Double> ys = new ArrayList<>();
+        
+        for (Map.Entry<String, JsonElement> entry : jsonInput.entrySet()) {
+            String key = entry.getKey();
+            if (!key.equals("keys")) {
+                int x = Integer.parseInt(key);
+                JsonObject root = entry.getValue().getAsJsonObject();
+                int base = Integer.parseInt(root.get("base").getAsString());
+                String value = root.get("value").getAsString();
+                double y = decodeValue(value, base);
+                
+                xs.add(x);
+                ys.add(y);
+            }
+        }
+        
+        // Construct Vandermonde matrix
+        int size = Math.min(k, xs.size());
+        double[][] Xdata = new double[size][k];
+        double[] ydata = new double[size];
+        
+        for (int i = 0; i < size; i++) {
+            int x = xs.get(i);
+            for (int j = 0; j < k; j++) {
+                Xdata[i][j] = Math.pow(x, j);
+            }
+            ydata[i] = ys.get(i);
+        }
+        
+        RealMatrix X = new Array2DRowRealMatrix(Xdata);
+        RealVector yVec = new ArrayRealVector(ydata);
+        
+        // Solve for coefficients using least squares
+        DecompositionSolver solver = new QRDecomposition(X).getSolver();
+        RealVector coeffs = solver.solve(yVec);
+        
+        System.out.println("Polynomial coefficients:");
+        for (int i = 0; i < coeffs.getDimension(); i++) {
+            System.out.printf("a%d = %.6f\n", i, coeffs.getEntry(i));
+        }
+        
+        // Secret c is the coefficient of highest degree term (last one)
+        double secretC = coeffs.getEntry(k - 1);
+        System.out.println("Secret c: " + secretC);
+    }
+}
